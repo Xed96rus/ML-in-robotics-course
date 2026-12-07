@@ -10,5 +10,7 @@ __pycache__/
 .env
 
 # Исходные видео и скачанные веса
-/data/raw/
+/data/raw/*
+!/data/raw/.gitkeep
 /weights/
+/results/

@@ -48,7 +48,7 @@ def read_labels(path, digest, width, height, frames):
             if row["video_sha256"] != digest:
                 raise ValueError(f"{path}: разметка относится к другой версии видео")
             key = (int(row["frame"]), row["joint"])
-            if key in labels or not 0 <= key[0] < frames or key[1] not in JOINTS:
+            if key in labels or key[0] < 0 or (frames is not None and key[0] >= frames) or key[1] not in JOINTS:
                 raise ValueError(f"{path}: неверная или повторная запись {key}")
             if row["visible"] == "1":
                 x, y = float(row["x"]), float(row["y"])
