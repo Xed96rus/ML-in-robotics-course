@@ -1,0 +1,14 @@
+# Локальная среда и кеши Python
+/.conda-env/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Локальные настройки
+.vscode/
+.idea/
+.env
+
+# Исходные видео и скачанные веса
+/data/raw/
+/weights/
