@@ -4,7 +4,7 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-from pose.data import JOINTS, METHODS
+from pose.data import FULL_JOINTS, JOINTS, METHODS
 from run_experiment import read_poses
 from tools.synthetic_h36m import ACTIONS, CAMERAS, camera_rows, limb_report
 
@@ -49,3 +49,15 @@ class TestSyntheticH36M(unittest.TestCase):
         self.assertEqual((arm.visible_labels, arm.missing_visible, arm.common_error_pct), (2, 1, 5.))
         self.assertEqual((leg.found, leg.possible, leg.coverage_pct), (12, 12, 100.))
         self.assertTrue(np.isnan(leg.missing_visible) and np.isnan(leg.common_error_pct))
+
+    def test_full_pose_requires_head_and_all_limbs_in_the_same_frame(self):
+        data = {"size": (60, 80), "ms_per_frame": [1, 2, 4, 3], "time_ms": [0, 40], "joints": FULL_JOINTS}
+        for method in METHODS:
+            data[method] = np.full((2, 17, 2), 10.)
+        data["yolo"][0, FULL_JOINTS.index("nose")] = np.nan
+        data["yolo"][1, FULL_JOINTS.index("left_knee")] = np.nan
+        report = limb_report(data, {(0, "nose"): (10., 10.)}).set_index(["limb", "method"])
+        for group, found, complete in [("arms", 12, 2), ("legs", 11, 1), ("limbs", 23, 1), ("body", 32, 0)]:
+            row = report.loc[group, "yolo"]
+            self.assertEqual((row.found, row.complete_frames), (found, complete))
+        self.assertEqual(report.loc[("body", "yolo"), "missing_visible"], 1)

@@ -1,4 +1,4 @@
-"""Сравнить отслеживание рук и ног на совпадающих кадрах synthetic_h36m.zip."""
+"""Сравнить отслеживание рук и ног и всей позы на полных записях synthetic_h36m.zip."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from pose.data import JOINTS, LABELS, METHODS, RESULTS, ROOT, capture_video, read_labels
+from pose.data import FULL_JOINTS, JOINTS, LABELS, METHODS, RESULTS, ROOT, capture_video, read_labels
 from pose.evaluation import reference_points
 from pose.models import open_yolo
 from run_experiment import prepare_coordinates, read_poses, save_predictions
@@ -18,7 +18,7 @@ from run_experiment import prepare_coordinates, read_poses, save_predictions
 ACTIONS = ("Phoning", "Photo", "Smoking", "Sitting", "SittingDown")
 CAMERAS = ("54138969", "55011271", "58860488", "60457274")
 DATA = ROOT / "data" / "synthetic_h36m"
-OUTPUT = RESULTS / "synthetic_h36m"
+OUTPUT = RESULTS / "synthetic_h36m" / "full_recordings"
 
 
 def prepare_archive(archive, folder=DATA):
@@ -79,11 +79,12 @@ def aligned_frames(folder=DATA):
 
 
 def limb_report(poses, labels):
-    reference = reference_points(len(poses["time_ms"]), labels)
-    groups = {"arms": ("shoulder", "elbow", "wrist"), "legs": ("hip", "knee", "ankle")}
+    joints = tuple(poses.get("joints", JOINTS))
+    reference = reference_points(len(poses["time_ms"]), labels, joints)
+    groups = {"arms": JOINTS[:6], "legs": JOINTS[6:], "limbs": JOINTS, "body": joints}
     rows = []
     for group, names in groups.items():
-        indices = [i for i, joint in enumerate(JOINTS) if joint.split("_")[1] in names]
+        indices = [i for i, joint in enumerate(joints) if joint in names]
         target = reference[:, indices]
         visible = np.isfinite(target).all(axis=2)
         common = visible.copy()
@@ -95,6 +96,7 @@ def limb_report(poses, labels):
             missing = (visible & ~found).sum()
             error = 100 * np.linalg.norm(points - target, axis=2) / np.hypot(*poses["size"])
             rows.append({"limb": group, "method": method, "frames": len(found),
+                         "complete_frames": int(found.all(axis=1).sum()),
                          "possible": found.size, "found": int(found.sum()), "coverage_pct": 100 * found.mean(),
                          "visible_labels": int(visible.sum()), "missing_visible": int(missing) if visible.any() else None,
                          "common": int(common.sum()), "common_error_pct": error[common].mean() if common.any() else np.nan,
@@ -107,30 +109,39 @@ def run(archive, folder=DATA, output=OUTPUT, *, dimmed=False):
     pairs, counts = aligned_frames(folder)
     model = open_yolo()
     tables = []
+    matched_tables = []
     if dimmed:
         output = output / "dimmed_sittingdown"
     for (action, camera), indices in pairs.items():
         if dimmed and action != "SittingDown":
             continue
         relative = Path(action) / f"{action}.{camera}.mp4"
-        measurements = read_poses(folder / relative, model, 0.5, 0.5, frame_indices=indices,
+        measurements = read_poses(folder / relative, model, 0.5, 0.5, full_body=True,
                                   intensity=0.5 if dimmed else 1.0)
         poses = prepare_coordinates(measurements, 0.05, 2)
-        poses["source_frames"] = np.asarray(indices)
+        frame_count = len(poses["time_ms"])
+        if frame_count != counts[action, camera]:
+            raise ValueError(f"{relative}: прочитано {frame_count} кадров из {counts[action, camera]}")
+        poses["source_frames"] = np.arange(frame_count)
+        poses["matched_frames"] = np.asarray(indices)
         save_predictions(output / "predictions" / f"{relative}.npz", poses)
         manual = read_labels(LABELS / "synthetic_h36m" / f"{relative}.csv", poses["sha256"],
-                             *poses["size"], counts[action, camera])
+                             *poses["size"], frame_count, FULL_JOINTS)
         order = {source: aligned for aligned, source in enumerate(indices)}
         labels = {(order[f], joint): xy for (f, joint), xy in manual.items() if f in order}
-        table = limb_report(poses, labels)
-        table.insert(0, "camera", camera)
-        table.insert(0, "action", action)
-        tables.append(table)
-        print(f"{action}, {camera}: {len(indices)} кадров", flush=True)
+        matched = {**poses, "time_ms": poses["time_ms"][indices]}
+        for method in METHODS:
+            matched[method] = poses[method][indices]
+        for table, collection in [(limb_report(poses, manual), tables), (limb_report(matched, labels), matched_tables)]:
+            table.insert(0, "camera", camera)
+            table.insert(0, "action", action)
+            collection.append(table)
+        print(f"{action}, {camera}: {frame_count} кадров", flush=True)
     results = pd.concat(tables, ignore_index=True)
-    with NamedTemporaryFile(dir=output, suffix=".csv", delete=False, mode="w") as tmp:
-        results.to_csv(tmp, index=False, float_format="%.5f")
-    Path(tmp.name).replace(output / "limbs.csv")
+    for name, table in [("all_frames.csv", results), ("matched_frames.csv", pd.concat(matched_tables))]:
+        with NamedTemporaryFile(dir=output, suffix=".csv", delete=False, mode="w") as tmp:
+            table.to_csv(tmp, index=False, float_format="%.5f")
+        Path(tmp.name).replace(output / name)
     return results
 
 
