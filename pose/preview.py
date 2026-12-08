@@ -7,7 +7,7 @@ from tempfile import NamedTemporaryFile
 import cv2
 import numpy as np
 
-from dataset import BONES, RAW, RESULTS, capture_video, fingerprint
+from pose.data import BONES, RAW, RESULTS, capture_video, fingerprint
 
 
 def draw_pose(image, points, recovered, title, size):
@@ -27,7 +27,7 @@ def draw_pose(image, points, recovered, title, size):
     return panel
 
 
-def render(video, archive, output):
+def render(video, archive, output, reference=None):
     if not archive.exists():
         raise SystemExit(f"Сначала обработай видео через run_experiment.py: {video}")
     with np.load(archive, allow_pickle=False) as data:
@@ -40,11 +40,17 @@ def render(video, archive, output):
         fps = float(data["fps"])
     scale = min(510 / width, 560 / height, 2)
     size = (max(2, 2 * round(width * scale / 2)), max(2, 2 * round(height * scale / 2)))
+    output_size = (3 * size[0], size[1] + 32)
+    if reference is not None:
+        if reference.shape != predictions[0].shape:
+            raise ValueError("Разметка и видео имеют разное число кадров или суставов")
+        output_size = (2 * size[0], 2 * (size[1] + 32))
+        example = int(np.isfinite(reference).all(axis=2).sum(axis=1).argmax())
     output.parent.mkdir(parents=True, exist_ok=True)
     capture = capture_video(video)
     with NamedTemporaryFile(suffix=".mp4", dir=output.parent, delete=False) as temp:
         temp_path = Path(temp.name)
-    writer = cv2.VideoWriter(str(temp_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (3 * size[0], size[1] + 32))
+    writer = cv2.VideoWriter(str(temp_path), cv2.VideoWriter_fourcc(*"mp4v"), fps, output_size)
     try:
         if not writer.isOpened():
             raise ValueError("OpenCV не открыл MP4 для записи")
@@ -57,7 +63,15 @@ def render(video, archive, output):
                 for method, points in zip(methods, predictions):
                     recovered = restored[index] if method == "fusion" else np.zeros(restored.shape[1], dtype=bool)
                     panels.append(draw_pose(frame, points[index], recovered, method, size))
-                writer.write(cv2.hconcat(panels))
+                if reference is None:
+                    combined = cv2.hconcat(panels)
+                else:
+                    ref_panel = draw_pose(frame, reference[index], np.zeros(restored.shape[1], dtype=bool),
+                                          f"Penn Action | frame {index}", size)
+                    combined = cv2.vconcat([cv2.hconcat([ref_panel, panels[0]]), cv2.hconcat(panels[1:])])
+                    if index == example and not cv2.imwrite(str(output.with_suffix(".jpg")), combined):
+                        raise OSError("Не удалось сохранить кадр сравнения")
+                writer.write(combined)
         finally:
             writer.release()
         temp_path.replace(output)

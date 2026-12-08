@@ -2,11 +2,12 @@
 
 import csv
 import hashlib
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 
 import cv2
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 LABELS = ROOT / "data" / "annotations"
 RESULTS = ROOT / "results"
@@ -34,6 +35,18 @@ def recordings(folder):
 def fingerprint(video):
     with video.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def save_labels(path, digest, labels):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", newline="", delete=False) as stream:
+        temporary = Path(stream.name)
+        writer = csv.writer(stream)
+        writer.writerow(LABEL_FIELDS)
+        for (frame, joint), point in sorted(labels.items()):
+            xy = ("", "") if point is None else point
+            writer.writerow((digest, frame, joint, int(point is not None), *xy))
+    temporary.replace(path)
 
 
 def read_labels(path, digest, width, height, frames):

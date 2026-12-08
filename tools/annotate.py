@@ -1,26 +1,13 @@
 """Ручная разметка исходных кадров одного видео."""
 
 import argparse
-import csv
 from pathlib import Path
 
 import cv2
 
-from dataset import JOINTS, LABEL_FIELDS, LABELS, RAW, capture_video, fingerprint, read_labels
+from pose.data import JOINTS, LABELS, RAW, capture_video, fingerprint, read_labels, save_labels
 
 WINDOW = "Pose annotation"
-
-
-def save_labels(path, digest, labels):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".csv.tmp")
-    with temporary.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(LABEL_FIELDS)
-        for (frame, joint), point in sorted(labels.items()):
-            xy = ("", "") if point is None else point
-            writer.writerow((digest, frame, joint, int(point is not None), *xy))
-    temporary.replace(path)
 
 
 def annotate_frame(image, frame, labels, save, review):

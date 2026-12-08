@@ -8,9 +8,12 @@ from time import perf_counter
 import cv2
 import numpy as np
 
-from dataset import JOINTS, METHODS, RAW, RESULTS, capture_video, fingerprint, recordings
-from fusion import combine, fill_short_gaps
-from pose_models import mediapipe_pose, open_mediapipe, open_yolo, yolo_pose
+from pose.data import JOINTS, METHODS, RAW, RESULTS, capture_video, fingerprint, read_labels, recordings
+from pose.evaluation import angle_report, joint_report, plot_tracking, reference_points, save_summary, summary, video_counts
+from pose.fusion import combine, fill_short_gaps
+from pose.models import mediapipe_pose, open_mediapipe, open_yolo, yolo_pose
+from pose.preview import render
+from tools.penn_action import CLIP, prepare_sample
 
 
 def read_poses(video, net, mp_threshold, yolo_threshold):
@@ -98,10 +101,28 @@ def process_video(video, output, net, mp_threshold, yolo_threshold, agreement, m
     return len(poses["time_ms"])
 
 
+def analyze_sample(poses, video, label_file, folder):
+    archive = folder / "predictions" / f"{CLIP}.npz"
+    save_predictions(archive, poses)
+    labels = read_labels(label_file, poses["sha256"], *poses["size"], len(poses["time_ms"]))
+    reference = reference_points(len(poses["time_ms"]), labels)
+    counts = video_counts(poses, labels)
+    rows = [summary("total", str(CLIP), method, counts[method]) for method in METHODS]
+    save_summary(rows, folder)
+    joints = joint_report(poses, reference)
+    joints.to_csv(folder / "joints.csv", index=False, float_format="%.5f")
+    angles = angle_report(poses, reference)
+    angles.to_csv(folder / "angles.csv", index=False, float_format="%.5f")
+    plot_tracking(poses, reference, folder / "tracking.png")
+    render(video, archive, folder / "comparison.mp4", reference)
+    return rows, joints, angles
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw", type=Path, default=RAW)
-    parser.add_argument("--results", type=Path, default=RESULTS)
+    parser.add_argument("--results", type=Path, help="Папка для результатов данного запуска")
+    parser.add_argument("--penn-action", action="store_true", help="Полный эксперимент на записи 1698")
     parser.add_argument("--mp-threshold", type=float, default=0.5)
     parser.add_argument("--yolo-threshold", type=float, default=0.5)
     parser.add_argument("--agreement", type=float, default=0.05, help="Допуск в долях диагонали")
@@ -109,11 +130,17 @@ def main():
     args = parser.parse_args()
     if not all(0 <= p <= 1 for p in (args.mp_threshold, args.yolo_threshold, args.agreement)) or args.max_gap < 0:
         parser.error("Пороги должны быть в интервале [0, 1], длина пропуска — от 0")
+    if args.penn_action:
+        video, label_file = prepare_sample()
+        measurements = read_poses(video, open_yolo(), args.mp_threshold, args.yolo_threshold)
+        poses = prepare_coordinates(measurements, args.agreement, args.max_gap)
+        analyze_sample(poses, video, label_file, args.results or RESULTS / "penn_action")
+        return
     videos = recordings(args.raw)
     net = open_yolo()
     for video in videos:
         name = video.relative_to(args.raw)
-        output = args.results / "predictions" / f"{name}.npz"
+        output = (args.results or RESULTS) / "predictions" / f"{name}.npz"
         count = process_video(video, output, net, args.mp_threshold, args.yolo_threshold, args.agreement, args.max_gap)
         print(f"{name} — обработано кадров: {count}", flush=True)
 
