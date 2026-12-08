@@ -4,12 +4,28 @@ from unittest.mock import Mock
 import numpy as np
 
 from pose.data import JOINTS, METHODS
-from pose.evaluation import summary, video_counts
+from pose.evaluation import angle_report, joint_report, summary, video_counts
 from pose.fusion import combine, fill_short_gaps
 from pose.models import yolo_pose
 
 
 class TestExperiment(unittest.TestCase):
+    def test_hidden_frame_breaks_gap_and_angles_need_three_points(self):
+        reference = np.full((5, len(JOINTS), 2), np.nan)
+        reference[:, JOINTS.index("right_hip")] = [1., 0.]
+        reference[:, JOINTS.index("right_knee")] = [0., 0.]
+        reference[:, JOINTS.index("right_ankle")] = [0., 1.]
+        knee = JOINTS.index("right_knee")
+        reference[2, knee] = np.nan
+        data = {method: reference.copy() for method in METHODS}
+        data["size"] = (60, 80)
+        data["yolo"][1:4, knee] = np.nan
+        data["mediapipe"][0, JOINTS.index("right_ankle")] = [-1., 0.]
+        point = joint_report(data, reference).query("method == 'yolo' and joint == 'right_knee'").iloc[0]
+        self.assertEqual((point.visible, point.missing, point.longest_missing_frames), (4, 2, 1))
+        angle = angle_report(data, reference).query("method == 'mediapipe' and joint == 'right_knee'").iloc[0]
+        self.assertEqual((angle.matched, angle.mae_deg, angle.common, angle.common_mae_deg), (4, 22.5, 2, 45))
+
     def test_yolo_portrait_padding_and_joint_order(self):
         frame = np.zeros((480, 240, 3), dtype=np.uint8)
         prediction = np.zeros((1, 56, 2), dtype=np.float32)
