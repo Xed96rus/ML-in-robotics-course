@@ -16,3 +16,5 @@ __pycache__/
 /results/
 
 /data/penn_action/
+/data/synthetic_h36m/
+/data/annotations/synthetic_h36m/
