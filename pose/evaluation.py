@@ -8,7 +8,7 @@ from pathlib import Path
 from matplotlib.figure import Figure
 import numpy as np
 
-from dataset import JOINTS, LABELS, METHODS, RAW, RESULTS, fingerprint, read_labels, recordings
+from pose.data import JOINTS, LABELS, METHODS, RAW, RESULTS, fingerprint, read_labels, recordings
 
 
 def video_counts(data, labels):

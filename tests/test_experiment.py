@@ -3,10 +3,10 @@ from unittest.mock import Mock
 
 import numpy as np
 
-from dataset import JOINTS, METHODS
-from evaluate import summary, video_counts
-from fusion import combine, fill_short_gaps
-from pose_models import yolo_pose
+from pose.data import JOINTS, METHODS
+from pose.evaluation import summary, video_counts
+from pose.fusion import combine, fill_short_gaps
+from pose.models import yolo_pose
 
 
 class TestExperiment(unittest.TestCase):

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import cv2
 
-from dataset import JOINTS, LABEL_FIELDS, LABELS, RAW, capture_video, fingerprint, read_labels
+from pose.data import JOINTS, LABEL_FIELDS, LABELS, RAW, capture_video, fingerprint, read_labels
 
 WINDOW = "Pose annotation"
 

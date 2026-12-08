@@ -6,7 +6,7 @@ from pathlib import Path
 
 import cv2
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 LABELS = ROOT / "data" / "annotations"
 RESULTS = ROOT / "results"

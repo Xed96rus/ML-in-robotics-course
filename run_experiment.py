@@ -8,9 +8,9 @@ from time import perf_counter
 import cv2
 import numpy as np
 
-from dataset import JOINTS, METHODS, RAW, RESULTS, capture_video, fingerprint, recordings
-from fusion import combine, fill_short_gaps
-from pose_models import mediapipe_pose, open_mediapipe, open_yolo, yolo_pose
+from pose.data import JOINTS, METHODS, RAW, RESULTS, capture_video, fingerprint, recordings
+from pose.fusion import combine, fill_short_gaps
+from pose.models import mediapipe_pose, open_mediapipe, open_yolo, yolo_pose
 
 
 def read_poses(video, net, mp_threshold, yolo_threshold):

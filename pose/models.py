@@ -4,7 +4,7 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
-from dataset import JOINTS, WEIGHTS
+from pose.data import JOINTS, WEIGHTS
 
 MP_IDS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
 COCO_IDS = list(range(5, 17))

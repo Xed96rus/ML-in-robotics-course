@@ -7,7 +7,7 @@ from tempfile import NamedTemporaryFile
 import cv2
 import numpy as np
 
-from dataset import BONES, RAW, RESULTS, capture_video, fingerprint
+from pose.data import BONES, RAW, RESULTS, capture_video, fingerprint
 
 
 def draw_pose(image, points, recovered, title, size):
