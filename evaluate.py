@@ -5,9 +5,7 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 import numpy as np
 
 from dataset import JOINTS, LABELS, METHODS, RAW, RESULTS, fingerprint, read_labels, recordings
@@ -66,7 +64,8 @@ def plot_summary(rows, path):
     if any(row["visible"] for row in total):
         metrics.extend([("missing_pct", "Пропуски видимых точек, %"),
                         ("common_error_pct", "Ошибка на общих точках, % диагонали")])
-    fig, axes = plt.subplots(1 + (len(metrics) > 2), 2, figsize=(10, 3.8 * (len(metrics) // 2)), squeeze=False)
+    fig = Figure(figsize=(10, 3.8 * (len(metrics) // 2)))
+    axes = fig.subplots(len(metrics) // 2, 2, squeeze=False)
     for ax, (field, title) in zip(axes.flat, metrics):
         values = [row[field] for row in total]
         bars = ax.bar(range(len(total)), [v if v is not None else np.nan for v in values], color="#417e91")
@@ -78,7 +77,6 @@ def plot_summary(rows, path):
             ax.text(.5, .5, "Нет общих точек", transform=ax.transAxes, ha="center")
     fig.tight_layout()
     fig.savefig(path, dpi=150)
-    plt.close(fig)
 
 
 def evaluate(raw, labels_folder, results):

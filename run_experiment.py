@@ -13,11 +13,13 @@ from fusion import combine, fill_short_gaps
 from pose_models import mediapipe_pose, open_mediapipe, open_yolo, yolo_pose
 
 
-def process_video(video, output, net, mp_threshold, yolo_threshold, agreement, max_gap):
+def read_poses(video, net, mp_threshold, yolo_threshold):
+    if not (0 <= mp_threshold <= 1 and 0 <= yolo_threshold <= 1):
+        raise ValueError("Пороги моделей должны лежать в диапазоне от 0 до 1")
+    digest = fingerprint(video)
     capture = capture_video(video)
     times, mp_frames, yolo_frames = [], [], []
     mp_seconds, yolo_seconds = 0.0, 0.0
-    digest = fingerprint(video)
     try:
         fps = capture.get(cv2.CAP_PROP_FPS)
         if not np.isfinite(fps) or fps <= 0:
@@ -48,33 +50,52 @@ def process_video(video, output, net, mp_threshold, yolo_threshold, agreement, m
     if not times:
         raise ValueError(f"{video}: не удалось прочитать ни одного кадра")
 
-    times = np.asarray(times)
-    mp_frames = np.asarray(mp_frames)
-    yolo_frames = np.asarray(yolo_frames)
+    return {
+        "sha256": digest, "size": size, "fps": fps, "time_ms": np.asarray(times),
+        "mp_threshold": mp_threshold, "yolo_threshold": yolo_threshold,
+        "mediapipe": np.asarray(mp_frames), "yolo": np.asarray(yolo_frames),
+        "ms_per_frame": 1000 * np.array([mp_seconds, yolo_seconds]) / len(times),
+    }
+
+
+def prepare_coordinates(measurements, agreement, max_gap):
+    if not 0 <= agreement <= 1 or max_gap < 0:
+        raise ValueError("Допуск должен лежать в диапазоне от 0 до 1, длина пропуска — от 0")
+    times = measurements["time_ms"]
+    distance = agreement * np.hypot(*measurements["size"])
     start = perf_counter()
-    combined = combine(mp_frames, yolo_frames, agreement * np.hypot(*size))
+    combined = combine(measurements["mediapipe"], measurements["yolo"], distance)
     middle = perf_counter()
     filled = combined.copy()
     for joint in range(len(JOINTS)):
         filled[:, joint] = fill_short_gaps(combined[:, joint], times, max_gap)
     end = perf_counter()
-    base_seconds = mp_seconds + yolo_seconds
-    seconds = (mp_seconds, yolo_seconds, base_seconds + (end - start), base_seconds + (middle - start))
+    mp_ms, yolo_ms = measurements["ms_per_frame"]
+    full_ms = mp_ms + yolo_ms + (end - start) * 1000 / len(times)
+    no_fill_ms = mp_ms + yolo_ms + (middle - start) * 1000 / len(times)
+    return {
+        **measurements, "joints": JOINTS, "methods": METHODS, "agreement": agreement, "max_gap": max_gap,
+        "fusion_no_fill": combined, "fusion": filled,
+        "ms_per_frame": np.array([mp_ms, yolo_ms, full_ms, no_fill_ms]),
+    }
 
+
+def save_predictions(output, poses):
     output.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=output.parent, suffix=".npz", delete=False) as temp:
         temp_path = Path(temp.name)
     try:
-        np.savez_compressed(
-            temp_path, sha256=digest, joints=JOINTS, methods=METHODS, size=size, fps=fps, time_ms=times,
-            ms_per_frame=1000 * np.array(seconds) / len(times),
-            mp_threshold=mp_threshold, yolo_threshold=yolo_threshold, agreement=agreement, max_gap=max_gap,
-            mediapipe=mp_frames, yolo=yolo_frames, fusion_no_fill=combined, fusion=filled,
-        )
+        np.savez_compressed(temp_path, **poses)
         temp_path.replace(output)
     finally:
         temp_path.unlink(missing_ok=True)
-    return len(times)
+
+
+def process_video(video, output, net, mp_threshold, yolo_threshold, agreement, max_gap):
+    measurements = read_poses(video, net, mp_threshold, yolo_threshold)
+    poses = prepare_coordinates(measurements, agreement, max_gap)
+    save_predictions(output, poses)
+    return len(poses["time_ms"])
 
 
 def main():
