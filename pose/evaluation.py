@@ -12,11 +12,11 @@ import pandas as pd
 from pose.data import JOINTS, LABELS, METHODS, RAW, RESULTS, fingerprint, read_labels, recordings
 
 
-def reference_points(frames, labels):
-    reference = np.full((frames, len(JOINTS), 2), np.nan)
+def reference_points(frames, labels, joints=JOINTS):
+    reference = np.full((frames, len(joints), 2), np.nan)
     for (frame, joint), point in labels.items():
         if point is not None:
-            reference[frame, JOINTS.index(joint)] = point
+            reference[frame, joints.index(joint)] = point
     return reference
 
 

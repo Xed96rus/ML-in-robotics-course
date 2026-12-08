@@ -1,13 +1,15 @@
-"""Оценка 12 общих суставов в пикселях исходного кадра."""
+"""Оценка общих точек позы в пикселях исходного кадра."""
 
 import cv2
 import mediapipe as mp
 import numpy as np
 
-from pose.data import JOINTS, WEIGHTS
+from pose.data import WEIGHTS
 
 MP_IDS = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
 COCO_IDS = list(range(5, 17))
+MP_FULL_IDS = [0, 2, 5, 7, 8] + MP_IDS
+COCO_FULL_IDS = list(range(17))
 INPUT_SIZE = (640, 480)
 
 
@@ -33,16 +35,16 @@ def filter_points(points, width, height, threshold):
     return np.where(valid[:, None], points[:, :2], np.nan)
 
 
-def mediapipe_pose(model, frame, timestamp, threshold):
+def mediapipe_pose(model, frame, timestamp, threshold, *, indices=MP_IDS):
     height, width = frame.shape[:2]
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
     result = model.detect_for_video(image, timestamp)
     if not result.pose_landmarks:
-        return np.full((len(JOINTS), 2), np.nan)
+        return np.full((len(indices), 2), np.nan)
     landmarks = result.pose_landmarks[0]
     points = []
-    for index in MP_IDS:
+    for index in indices:
         p = landmarks[index]
         points.append((p.x * width, p.y * height, p.visibility))
     return filter_points(np.array(points), width, height, threshold)
@@ -59,15 +61,15 @@ def letterbox(frame):
     return canvas, (left, top), (w / width, h / height)
 
 
-def yolo_pose(net, frame, threshold, person_threshold=0.5):
+def yolo_pose(net, frame, threshold, person_threshold=0.5, *, indices=COCO_IDS):
     canvas, padding, scale = letterbox(frame)
     blob = cv2.dnn.blobFromImage(canvas, 1 / 255, INPUT_SIZE, swapRB=True)
     net.setInput(blob)
     candidates = net.forward()[0].T
     person = candidates[np.argmax(candidates[:, 4])]
     if person[4] < person_threshold:
-        return np.full((len(JOINTS), 2), np.nan)
-    points = person[5:].reshape(17, 3)[COCO_IDS].copy()
+        return np.full((len(indices), 2), np.nan)
+    points = person[5:].reshape(17, 3)[indices].copy()
     points[:, :2] = (points[:, :2] - padding) / scale
     height, width = frame.shape[:2]
     return filter_points(points, width, height, threshold)

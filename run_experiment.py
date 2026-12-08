@@ -8,19 +8,21 @@ from time import perf_counter
 import cv2
 import numpy as np
 
-from pose.data import JOINTS, METHODS, RAW, RESULTS, capture_video, fingerprint, read_labels, recordings
+from pose.data import FULL_JOINTS, JOINTS, METHODS, RAW, RESULTS, capture_video, fingerprint, read_labels, recordings
 from pose.evaluation import angle_report, joint_report, plot_tracking, reference_points, save_summary, summary, video_counts
 from pose.fusion import combine, fill_short_gaps
-from pose.models import mediapipe_pose, open_mediapipe, open_yolo, yolo_pose
+from pose.models import COCO_FULL_IDS, COCO_IDS, MP_FULL_IDS, MP_IDS, mediapipe_pose, open_mediapipe, open_yolo, yolo_pose
 from pose.preview import render
 from tools.penn_action import CLIP, prepare_sample
 
 
-def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None, intensity=1.0):
+def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None, intensity=1.0, full_body=False):
     if not (0 <= mp_threshold <= 1 and 0 <= yolo_threshold <= 1):
         raise ValueError("Пороги моделей должны лежать в диапазоне от 0 до 1")
     if not 0 < intensity <= 1:
         raise ValueError("Коэффициент яркости должен быть больше нуля и не больше единицы")
+    mp_ids = MP_FULL_IDS if full_body else MP_IDS
+    yolo_ids = COCO_FULL_IDS if full_body else COCO_IDS
     levels = np.rint(intensity * np.arange(256)).astype(np.uint8) if intensity != 1 else None
     if frame_indices is not None:
         indices = list(frame_indices)
@@ -59,9 +61,9 @@ def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None, 
                 times.append(round(timestamp))
 
                 start = perf_counter()
-                mp_frames.append(mediapipe_pose(landmarker, frame, times[-1], mp_threshold))
+                mp_frames.append(mediapipe_pose(landmarker, frame, times[-1], mp_threshold, indices=mp_ids))
                 middle = perf_counter()
-                yolo_frames.append(yolo_pose(net, frame, yolo_threshold))
+                yolo_frames.append(yolo_pose(net, frame, yolo_threshold, indices=yolo_ids))
                 end = perf_counter()
                 mp_seconds += middle - start
                 yolo_seconds += end - middle
@@ -73,7 +75,7 @@ def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None, 
         raise ValueError(f"{video}: не удалось прочитать ни одного кадра")
 
     return {
-        "sha256": digest, "size": size, "fps": fps, "time_ms": np.asarray(times), "intensity": intensity,
+        "joints": FULL_JOINTS if full_body else JOINTS, "sha256": digest, "size": size, "fps": fps, "time_ms": np.asarray(times), "intensity": intensity,
         "mp_threshold": mp_threshold, "yolo_threshold": yolo_threshold,
         "mediapipe": np.asarray(mp_frames), "yolo": np.asarray(yolo_frames),
         "ms_per_frame": 1000 * np.array([mp_seconds, yolo_seconds]) / len(times),
@@ -89,14 +91,14 @@ def prepare_coordinates(measurements, agreement, max_gap):
     combined = combine(measurements["mediapipe"], measurements["yolo"], distance)
     middle = perf_counter()
     filled = combined.copy()
-    for joint in range(len(JOINTS)):
+    for joint in range(combined.shape[1]):
         filled[:, joint] = fill_short_gaps(combined[:, joint], times, max_gap)
     end = perf_counter()
     mp_ms, yolo_ms = measurements["ms_per_frame"]
     full_ms = mp_ms + yolo_ms + (end - start) * 1000 / len(times)
     no_fill_ms = mp_ms + yolo_ms + (middle - start) * 1000 / len(times)
     return {
-        **measurements, "joints": JOINTS, "methods": METHODS, "agreement": agreement, "max_gap": max_gap,
+        **measurements, "joints": measurements.get("joints", JOINTS), "methods": METHODS, "agreement": agreement, "max_gap": max_gap,
         "fusion_no_fill": combined, "fusion": filled,
         "ms_per_frame": np.array([mp_ms, yolo_ms, full_ms, no_fill_ms]),
     }
