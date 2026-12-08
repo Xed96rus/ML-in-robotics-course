@@ -16,9 +16,17 @@ from pose.preview import render
 from tools.penn_action import CLIP, prepare_sample
 
 
-def read_poses(video, net, mp_threshold, yolo_threshold):
+def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None, intensity=1.0):
     if not (0 <= mp_threshold <= 1 and 0 <= yolo_threshold <= 1):
         raise ValueError("Пороги моделей должны лежать в диапазоне от 0 до 1")
+    if not 0 < intensity <= 1:
+        raise ValueError("Коэффициент яркости должен быть больше нуля и не больше единицы")
+    levels = np.rint(intensity * np.arange(256)).astype(np.uint8) if intensity != 1 else None
+    if frame_indices is not None:
+        indices = list(frame_indices)
+        if not indices or indices[0] < 0 or indices != sorted(set(indices)):
+            raise ValueError("Номера кадров должны идти по возрастанию без повторов")
+        selected = set(indices)
     digest = fingerprint(video)
     capture = capture_video(video)
     times, mp_frames, yolo_frames = [], [], []
@@ -27,16 +35,25 @@ def read_poses(video, net, mp_threshold, yolo_threshold):
         fps = capture.get(cv2.CAP_PROP_FPS)
         if not np.isfinite(fps) or fps <= 0:
             raise ValueError(f"{video}: не удалось определить частоту кадров")
+        source_frame = -1
         with open_mediapipe() as landmarker:
             while True:
                 ok, frame = capture.read()
                 if not ok:
                     break
+                source_frame += 1
+                if frame_indices is not None and source_frame not in selected:
+                    continue
+                if levels is not None:
+                    frame = cv2.LUT(frame, levels)
                 height, width = frame.shape[:2]
                 if times and (width, height) != size:
                     raise ValueError(f"{video}: размер кадра изменился во время записи")
                 size = (width, height)
                 timestamp = capture.get(cv2.CAP_PROP_POS_MSEC)
+                if frame_indices is not None:
+                    # Одинаковая шкала времени для всех выровненных камер
+                    timestamp = len(times) * 1000 / fps
                 if not np.isfinite(timestamp) or timestamp < 0 or (times and round(timestamp) <= times[-1]):
                     timestamp = times[-1] + max(1, round(1000 / fps)) if times else 0
                 times.append(round(timestamp))
@@ -50,11 +67,13 @@ def read_poses(video, net, mp_threshold, yolo_threshold):
                 yolo_seconds += end - middle
     finally:
         capture.release()
+    if frame_indices is not None and len(times) != len(indices):
+        raise ValueError(f"{video}: часть запрошенных кадров отсутствует")
     if not times:
         raise ValueError(f"{video}: не удалось прочитать ни одного кадра")
 
     return {
-        "sha256": digest, "size": size, "fps": fps, "time_ms": np.asarray(times),
+        "sha256": digest, "size": size, "fps": fps, "time_ms": np.asarray(times), "intensity": intensity,
         "mp_threshold": mp_threshold, "yolo_threshold": yolo_threshold,
         "mediapipe": np.asarray(mp_frames), "yolo": np.asarray(yolo_frames),
         "ms_per_frame": 1000 * np.array([mp_seconds, yolo_seconds]) / len(times),
