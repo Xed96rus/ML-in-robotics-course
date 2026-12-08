@@ -22,7 +22,7 @@
 
 1. Создай окружение и скачай два файла весов по инструкциям ниже.
 2. Положи ролики в `data/raw/<условие>/`. Например, файл с приседанием спереди может лежать в `data/raw/front/squat.mp4`, а повтор того же движения с перекрытием — в `data/raw/occlusion/squat.mp4`. Первая папка после `raw` задаёт условие для сводной таблицы. В кадре должен быть один человек. Поддерживаются MP4, MOV, AVI, MKV, M4V и WebM при наличии декодера OpenCV.
-3. Открой [pose_experiment.ipynb](pose_experiment.ipynb) в Jupyter или VS Code и выбери ядро **Python (курсовая по робототехнике)**. Пути и параметры находятся в начале. Выполни ячейки сверху вниз. До появления ручной разметки ты получишь графики движения, видео сравнения, покрытие точек и время обработки.
+3. Открой [pose_experiment.ipynb](pose_experiment.ipynb) и выбери ядро **Python (ML Robotics Course)**. В VS Code полный список открывается в правом верхнем углу ноутбука через **Select Kernel → Select Another Kernel… → Jupyter Kernels**. В разделе **Python Environments** это же окружение может отображаться как `.conda-env`. Пути и параметры находятся в начале. Выполни ячейки сверху вниз. До появления ручной разметки ты получишь графики движения, видео сравнения, покрытие точек и время обработки.
 4. Для разметки укажи нужную запись в `selected_video`, включи `start_annotation = True` и выполни ячейки параметров, выбора записи и ручной разметки. После сохранения меток повтори ячейку «Сравнение с ручной разметкой». Оценки моделей уже лежат на диске.
 
 Тот же эксперимент можно запустить из терминала в корне проекта. Первые две команды обрабатывают сразу все видео и строят сводку. В последних командах замени путь на свою запись.
@@ -99,7 +99,7 @@ conda create --prefix ./.conda-env python=3.11 pip
 conda activate ./.conda-env
 python -I -m pip install -r requirements.txt
 python -I -m pip check
-python -I -m ipykernel install --user --name ml-robotics-course --display-name "Python (курсовая по робототехнике)" --env PYTHONPATH ""
+python -I -m ipykernel install --user --name ml-robotics-course --display-name "Python (ML Robotics Course)" --env PYTHONPATH ""
 ```
 
 Исходные видеозаписи хранятся локально в `data/raw/`, скачанные веса — в `weights/`.
