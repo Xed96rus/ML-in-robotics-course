@@ -29,8 +29,10 @@ class TestSyntheticH36M(unittest.TestCase):
             cap.get.side_effect = lambda prop: 25.0 if prop == cv2.CAP_PROP_FPS else 0
             cap.read.side_effect = [(True, frame) for frame in frames] + [(False, None)]
             mp.return_value = yolo.return_value = np.zeros((12, 2))
-            result = read_poses("video", None, .5, .5, frame_indices=[0, 2, 4])
-            self.assertEqual([int(call.args[1][0, 0, 0]) for call in mp.call_args_list], [0, 2, 4])
+            result = read_poses("video", None, .5, .5, frame_indices=[0, 2, 4], intensity=.5)
+            for detector in (mp, yolo):
+                self.assertEqual([int(call.args[1][0, 0, 0]) for call in detector.call_args_list], [0, 1, 2])
+            self.assertEqual(result["intensity"], .5)
             self.assertEqual([call.args[2] for call in mp.call_args_list], [0, 40, 80])
             self.assertEqual(list(result["time_ms"]), [0, 40, 80])
             self.assertEqual(yolo.call_count, 3)

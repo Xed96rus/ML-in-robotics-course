@@ -16,9 +16,12 @@ from pose.preview import render
 from tools.penn_action import CLIP, prepare_sample
 
 
-def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None):
+def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None, intensity=1.0):
     if not (0 <= mp_threshold <= 1 and 0 <= yolo_threshold <= 1):
         raise ValueError("Пороги моделей должны лежать в диапазоне от 0 до 1")
+    if not 0 < intensity <= 1:
+        raise ValueError("Коэффициент яркости должен быть больше нуля и не больше единицы")
+    levels = np.rint(intensity * np.arange(256)).astype(np.uint8) if intensity != 1 else None
     if frame_indices is not None:
         indices = list(frame_indices)
         if not indices or indices[0] < 0 or indices != sorted(set(indices)):
@@ -41,6 +44,8 @@ def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None):
                 source_frame += 1
                 if frame_indices is not None and source_frame not in selected:
                     continue
+                if levels is not None:
+                    frame = cv2.LUT(frame, levels)
                 height, width = frame.shape[:2]
                 if times and (width, height) != size:
                     raise ValueError(f"{video}: размер кадра изменился во время записи")
@@ -68,7 +73,7 @@ def read_poses(video, net, mp_threshold, yolo_threshold, *, frame_indices=None):
         raise ValueError(f"{video}: не удалось прочитать ни одного кадра")
 
     return {
-        "sha256": digest, "size": size, "fps": fps, "time_ms": np.asarray(times),
+        "sha256": digest, "size": size, "fps": fps, "time_ms": np.asarray(times), "intensity": intensity,
         "mp_threshold": mp_threshold, "yolo_threshold": yolo_threshold,
         "mediapipe": np.asarray(mp_frames), "yolo": np.asarray(yolo_frames),
         "ms_per_frame": 1000 * np.array([mp_seconds, yolo_seconds]) / len(times),

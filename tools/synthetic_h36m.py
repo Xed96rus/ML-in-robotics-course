@@ -102,14 +102,19 @@ def limb_report(poses, labels):
     return pd.DataFrame(rows)
 
 
-def run(archive, folder=DATA, output=OUTPUT):
+def run(archive, folder=DATA, output=OUTPUT, *, dimmed=False):
     prepare_archive(archive, folder)
     pairs, counts = aligned_frames(folder)
     model = open_yolo()
     tables = []
+    if dimmed:
+        output = output / "dimmed_sittingdown"
     for (action, camera), indices in pairs.items():
+        if dimmed and action != "SittingDown":
+            continue
         relative = Path(action) / f"{action}.{camera}.mp4"
-        measurements = read_poses(folder / relative, model, 0.5, 0.5, frame_indices=indices)
+        measurements = read_poses(folder / relative, model, 0.5, 0.5, frame_indices=indices,
+                                  intensity=0.5 if dimmed else 1.0)
         poses = prepare_coordinates(measurements, 0.05, 2)
         poses["source_frames"] = np.asarray(indices)
         save_predictions(output / "predictions" / f"{relative}.npz", poses)
@@ -132,5 +137,6 @@ def run(archive, folder=DATA, output=OUTPUT):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--dimmed", action="store_true", help="Повторить SittingDown при цифровом затемнении ×0,5")
     args = parser.parse_args()
-    run(args.archive)
+    run(args.archive, dimmed=args.dimmed)
