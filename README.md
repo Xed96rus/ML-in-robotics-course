@@ -2,7 +2,7 @@
 
 Курсовая работа по машинному обучению в робототехнике. Автор — Максим Юрьевич Нарубин.
 
-[Итоговый ноутбук](synthetic_h36m.ipynb), [отчёт Word](docs/research_report.docx) и [презентация](docs/defense_slides.pptx) содержат результаты по всем 20 видео из присланного `synthetic_h36m.zip`.
+[Итоговый ноутбук](synthetic_h36m.ipynb), [отчёт Word](docs/research_report.docx) и [развёрнутая презентация для защиты](docs/pose_tracking_research.pptx) содержат результаты по всем 20 видео из присланного `synthetic_h36m.zip`. [Краткая версия на пяти слайдах](docs/defense_slides.pptx) также доступна.
 
 ## Как повторить эксперимент
 
