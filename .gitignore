@@ -1,0 +1,20 @@
+# Локальная среда и кеши Python
+/.conda-env/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Локальные настройки
+.vscode/
+.idea/
+.env
+
+# Исходные видео и скачанные веса
+/data/raw/*
+!/data/raw/.gitkeep
+/weights/
+/results/
+
+/data/penn_action/
+/data/synthetic_h36m/
+/data/annotations/synthetic_h36m/
